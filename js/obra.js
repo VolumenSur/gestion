@@ -2,6 +2,7 @@
 import { html, fecha, ub64u, claveRaw, descifrar, ESTUDIO as E } from './core.js';
 import { membrete, pie, docPresupuesto } from './doc.js';
 import { vistaClima } from './clima.js';
+import { vistaCodigo } from './codigo.js';
 const r = document.getElementById('raiz'), wa = t => `https://wa.me/${E.wa}?text=${encodeURIComponent(t)}`;
 const parrafos = t => String(t || '').split('\n').filter(s => s.trim()).map(l => html`<p>${l}</p>`);
 function vista(o) {
@@ -11,6 +12,7 @@ function vista(o) {
   <dl class="dl">${[['Trabajo', t.tipo], ['Estado', t.estado], ['Inicio', fecha(t.inicio)], ['Entrega prevista', fecha(t.fin)]].filter(x => x[1]).map(x => html`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`)}</dl>
   ${et.length ? html`<section><h3>Avance: ${av} %</h3><div class="bar"><i style="width:${av}%"></i></div><ol class="pasos">${et.map(e => html`<li class="${e.estado === 'Terminada' ? 'si' : e.estado === 'En curso' ? 'ya' : ''}"><b>${e.n}</b><span>${e.estado}</span></li>`)}</ol></section>` : ''}
   ${o.avances?.length ? html`<section><h3>Novedades</h3>${o.avances.map(a => html`<article class="nov"><small>${fecha(a.fecha)} · ${a.tipo}</small>${parrafos(a.texto)}${a.fotos.length ? html`<div class="fotos">${a.fotos.map((f, i) => html`<img src="${f}" alt="Foto ${i + 1} del ${fecha(a.fecha)}" loading="lazy">`)}</div>` : ''}</article>`)}</section>` : ''}
+  ${o.codigo ? html`<section><h3 style="font-size:20px">Lo que permite el código urbano</h3>${vistaCodigo(o.codigo)}</section>` : ''}
   ${o.clima ? html`<section><h3 style="font-size:20px">El clima del lugar</h3>${vistaClima(o.clima)}</section>` : ''}
   ${p ? '' : pie()}</div>${p ? html`<div class="noimp" style="height:18px"></div>${docPresupuesto(p, o.cli, t)}` : ''}
   <div class="noimp accion">${p && p.estado === 'Enviado' ? html`<a class="b p" href="${wa(`Hola Agustín, apruebo el presupuesto ${p.numero}${p.titulo ? ' (' + p.titulo + ')' : ''}.`)}" target="_blank" rel="noopener">Aprobar por WhatsApp</a>` : ''}<a class="b" href="${wa('Hola Agustín, una consulta sobre ' + t.nombre + ': ')}" target="_blank" rel="noopener">Hacer una consulta</a><button class="b" id="imp">Imprimir o guardar PDF</button></div></main>`;

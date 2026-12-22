@@ -3,6 +3,7 @@ import * as S from './store.js';
 import { docPresupuesto, totalPres, membrete, pie } from './doc.js';
 import { vistaClima, sugerir, ESTACIONES } from './clima.js';
 import { barras, leyenda } from './charts.js';
+import { CODIGOS, INTERV, CAMPOS_NUM, localidadDe, vistaCodigo, resumenCodigo } from './codigo.js';
 
 const $ = s => document.querySelector(s), raiz = $('#raiz'), dlg = $('#dlg');
 const { lista, uno, guardar } = S;
@@ -188,11 +189,17 @@ const V = {
     return html`<p class="miga"><a href="#/trabajos">Trabajos</a> · <a href="#/cliente/${t.clienteId}">${nomCli(t.clienteId)}</a></p>${cab(html`${t.nombre} ${et(t.estado)}`, html`<button class="b" data-a="compartir" data-id="${id}">Página del cliente</button><button class="b" data-a="e-trabajo" data-id="${id}">Editar</button>`)}
     <div class="kpis">${kpi('Aprobado', totales(sumar(ps.filter(p => p.estado === 'Aprobado').flatMap(p => p.items || []))), 'en presupuestos', '#/trabajo/' + id)}${kpi('Facturado', totales(sumar(em, signo)), 'por cobrar: ' + totales(sumar(pendientes('emitida', em), signo)), '#/trabajo/' + id)}${kpi('Gastos', totales(sumar(ga, signo)), 'por pagar: ' + totales(sumar(pendientes('proveedor', ga), signo)), '#/trabajo/' + id)}${a != null ? kpi('Avance', a + ' %', (t.etapas || []).filter(e => e.estado === 'Terminada').length + ' de ' + t.etapas.length + ' etapas', '#/trabajo/' + id) : ''}</div>
     ${t.direccion || t.inicio || t.fin || t.notas ? html`<section class="c"><dl class="dl">${[['Tipo', t.tipo], ['Dirección', t.direccion], ['Inicio', fecha(t.inicio)], ['Entrega prevista', fecha(t.fin)]].filter(x => x[1]).map(x => html`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`)}</dl>${t.notas ? html`<p class="tx" style="margin:10px 0 0">${t.notas}</p>` : ''}</section>` : ''}
+    ${codigoCaja(t)}
     <div class="g2"><section class="c"><header><h2>Etapas</h2><button class="b" data-a="etapaMas" data-id="${id}">+ Etapa</button></header>${(t.etapas || []).map((e, i) => html`<div class="etp"><input data-c="etapaN" data-id="${id}" data-i="${i}" value="${e.n}" aria-label="Nombre de la etapa"><select data-c="etapaE" data-id="${id}" data-i="${i}" aria-label="Estado de la etapa">${E_ETA.map(x => html`<option ${e.estado === x ? html`selected` : ''}>${x}</option>`)}</select><button class="l rojo" data-a="etapaDel" data-id="${id}" data-i="${i}">Quitar</button></div>`)}${t.etapas?.length ? '' : html`<p class="vacio">Dividí el trabajo en etapas para medir el avance.</p>`}</section>
     ${caja('Tareas', mas('n-tarea', 'Tarea', d), lista('tareas').filter(x => x.trabajoId === id).sort((x, y) => (x.estado === 'Hecha') - (y.estado === 'Hecha') || String(x.vence || '9').localeCompare(y.vence || '9')).map(itTarea), 'Sin tareas.')}</div>
     ${caja('Seguimiento de obra', mas('n-seguimiento', 'Seguimiento', d), lista('seguimientos').filter(s => s.trabajoId === id).sort(porFecha()).map(s => itSeg(s, false)), 'Registrá visitas y avances, con fotos.')}
     ${caja('Presupuestos', mas('n-presupuesto', 'Presupuesto', d), ps.map(itPre), 'Sin presupuestos.')}
     ${caja('Facturas, remitos y gastos', html`<div class="adj">${mas('n-emitida', 'Emitido', d)}${mas('n-proveedor', 'Proveedor', d)}${mas('n-remito', 'Remito', d)}</div>`, cs.map(itCom), 'Sin comprobantes.')}`;
+  },
+  codigo(id, ver) {
+    const t = uno('trabajos', id); if (!t) return V.nada(); const d = codDe(t), c = uno('clientes', t.clienteId);
+    if (ver) return html`<p class="miga"><a href="#/codigo/${id}">Código urbano</a></p>${cab('Informe de código', html`<button class="b p" data-a="imprimir" data-t="Código urbano ${t.nombre}">Imprimir o guardar PDF</button>`)}<article class="doc clim">${membrete(html`<b>Código urbano</b><span>${fecha(hoy())}</span>`)}<h2>${t.nombre}</h2><p class="para">${[c?.nombre, t.direccion].filter(Boolean).join(' · ')}</p>${vistaCodigo({ ...d, obs: '' })}${pie()}</article>`;
+    return html`<p class="miga"><a href="#/trabajos">Trabajos</a> · <a href="#/trabajo/${id}">${t.nombre}</a></p>${cab('Código urbano', html`<a class="b" href="#/codigo/${id}/ver">Informe para imprimir</a>`)}${codForm(id, d)}<section class="c" id="codV">${vistaCodigo(d)}</section>`;
   },
   presupuestos() {
     const f = filtros.pre ||= { e: '' }, l = lista('presupuestos').filter(p => !f.e || p.estado === f.e).sort(porFecha()), t = lista('presupuestos').filter(p => ['Aprobado', 'Rechazado'].includes(p.estado)), ap = t.filter(p => p.estado === 'Aprobado').length;
@@ -238,10 +245,27 @@ function climaCliente(c) {
 }
 const campoEst = v => html`<div class="f w" style="margin:10px 0"><label for="f-est">Estación meteorológica de referencia</label><select id="f-est" name="est">${ESTACIONES.map(e => html`<option value="${e.id}" ${e.id === v ? html`selected` : ''}>${e.n}</option>`)}</select></div>`;
 
+const codDe = t => ({ int: /reforma/i.test(t.tipo) ? 'reforma' : /regulariz/i.test(t.tipo) ? 'regularizacion' : 'nueva', loc: localidadDe(t.direccion) || localidadDe(uno('clientes', t.clienteId)?.localidad) || 'trelew', tip: 'EM', uso: 'res', ...t.codigo });
+function codigoCaja(t) {
+  const q = t.codigo && resumenCodigo(codDe(t));
+  if (!q) return html`<section class="c"><header><h2>Código urbano</h2><a class="b" href="#/codigo/${t.id}">Cargar zona</a></header><p class="vacio">Indicá si es obra nueva o reforma y la zonificación, y te da FOS, FOT, altura, retiros y cocheras.</p></section>`;
+  const { Z, L, excede } = q.r;
+  return html`<section class="c"><header><h2>Código urbano</h2><a class="b" href="#/codigo/${t.id}">Ver detalle</a></header><p style="margin-bottom:10px">${q.t} · ${q.i} ${excede.length ? et('Excede: ' + excede.join(', '), 'mal') : ''}${t.codigo.conf ? '' : html` ${et('Zona sin confirmar', 'av')}`}</p><dl class="dl">${[['FOS', Z.fos != null && n0(Z.fos, 2) + (L ? ` (${n0(Z.fos * L)} m²)` : '')], ['FOT', Z.fot != null && n0(Z.fot, 2) + (L ? ` (${n0(Z.fot * L)} m²)` : '')], ['Altura', Z.h && n0(Z.h, Z.h % 1 ? 1 : 0) + ' m'], ...q.r.F.filter(f => /Retiro de/.test(f.n)).map(f => [f.n, f.lim])].filter(x => x[1]).map(x => html`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`)}</dl></section>`;
+}
+function codForm(id, d) {
+  const C = CODIGOS[d.loc], g = (k, l, t, x) => campo([k, l, t, x], d), n = (k, l) => g(k, l, 'num'), man = C.manual, ref = d.int === 'reforma', nu = d.int === 'nueva', reg = d.int === 'regularizacion';
+  return html`<form id="cod" data-id="${id}"><section class="c"><div class="fg">${g('int', 'Tipo de intervención', 'sel', INTERV)}${g('loc', 'Localidad', 'sel', Object.entries(CODIGOS).map(([k, v]) => [k, v.n]))}
+  ${man ? html`${g('mLoc', 'Nombre de la localidad')}${g('mZona', 'Zona')}${n('mFos', 'FOS')}${n('mFot', 'FOT')}${n('mH', 'Altura máxima (m)')}${n('mViv', 'Viviendas por lote')}${n('mRf', 'Retiro de frente (m)')}${n('mRl', 'Retiro lateral (m)')}${n('mRc', 'Retiro de fondo (m)')}` : g('zona', 'Zonificación', 'sel', [['', 'Elegí la zona'], ...C.zonas.map(q => [q.c, q.c + ' · ' + q.n])])}
+  ${d.loc === 'trelew' ? html`${g('tip', 'Tipología', 'sel', [['EM', 'Entre medianeras'], ['PSL', 'Perímetro semilibre'], ['PL', 'Perímetro libre']])}${n('calle', 'Ancho de calle (m)')}` : ''}${d.loc === 'madryn' ? html`${g('uso', 'Uso', 'sel', [['res', 'Residencial'], ['mixto', 'Mixto o comercial']])}${g('cc', 'Da a un corredor comercial', 'ck')}` : ''}
+  ${g('conf', 'Zona confirmada en el municipio', 'ck')}</div></section>
+  <section class="c"><h2 style="margin-bottom:10px">Lote y superficies</h2><div class="fg">${n('lote', 'Superficie del lote (m²)')}${n('frente', 'Frente (m)')}${n('fondo', 'Fondo (m)')}${g('esq', 'Lote en esquina', 'ck')}
+  ${nu ? '' : html`${n('exPB', 'Existente en planta baja (m²)')}${n('exT', 'Existente total (m²)')}`}${ref || reg ? '' : html`${n('nPB', nu ? 'Proyecto en planta baja (m²)' : 'Nuevo en planta baja (m²)')}${n('nT', nu ? 'Proyecto total (m²)' : 'Nuevo total (m²)')}`}${n('hp', ref || reg ? 'Altura existente (m)' : 'Altura proyectada (m)')}${n('uni', 'Cantidad de viviendas')}${g('nom', 'Nomenclatura catastral')}${g('obs', 'Observaciones', 'area')}</div></section></form>`;
+}
+
 /* ---------- marco ---------- */
 const I = { tablero: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z', clientes: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6', seguimientos: 'M4 5h16v11H9l-5 4z', trabajos: 'M4 21V10l8-6 8 6v11zM9.5 21v-6h5v6', tareas: 'M4 6l2 2 3-4M4 14l2 2 3-4M13 6h7M13 15h7', presupuestos: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7', comprobantes: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6', ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
 const MENU = [['tablero', 'Tablero'], ['clientes', 'Clientes'], ['seguimientos', 'Seguimientos'], ['trabajos', 'Trabajos'], ['tareas', 'Tareas'], ['presupuestos', 'Presupuestos'], ['comprobantes', 'Facturas'], ['ajustes', 'Ajustes']];
-const PADRE = { cliente: 'clientes', clima: 'clientes', trabajo: 'trabajos', presupuesto: 'presupuestos' };
+const PADRE = { cliente: 'clientes', clima: 'clientes', trabajo: 'trabajos', codigo: 'trabajos', presupuesto: 'presupuestos' };
 const marca = () => html`<div class="marca">${LOGO}<div><b>Volumen Sur</b><span>gestión</span></div></div>`;
 const txtEst = e => ({ listo: 'Todo guardado', pendiente: 'Guardando…', guardando: 'Guardando…', 'sin conexión': 'Sin conexión: guardado en este dispositivo' }[e] || e.replace('error: ', 'No se pudo guardar. '));
 let ultima = '';
@@ -296,15 +320,16 @@ function packForm(i) {
 /* ---------- página del cliente ---------- */
 const linkPortal = p => new URL('obra/#' + p.id + '.' + p.key, location.href.split('#')[0].replace(/index\.html$/, '')).href;
 function compartir(id) {
-  const t = uno('trabajos', id), c = uno('clientes', t.clienteId), p = t.portal || {}, ps = lista('presupuestos').filter(x => (x.trabajoId === id || (!x.trabajoId && x.clienteId === t.clienteId)) && x.estado !== 'Borrador'), vis = lista('seguimientos').filter(s => s.trabajoId === id && s.visible).length, o = { etapas: true, avances: true, clima: false, presId: '', ...p.op };
+  const t = uno('trabajos', id), c = uno('clientes', t.clienteId), p = t.portal || {}, ps = lista('presupuestos').filter(x => (x.trabajoId === id || (!x.trabajoId && x.clienteId === t.clienteId)) && x.estado !== 'Borrador'), vis = lista('seguimientos').filter(s => s.trabajoId === id && s.visible).length, o = { etapas: true, avances: true, clima: false, codigo: false, presId: '', ...p.op }, hc = t.codigo && resumenCodigo(codDe(t));
   abrir(html`<form><h2>Página del cliente</h2><p>${c?.nombre || 'El cliente'} entra con un link, sin usuario ni contraseña, y ve solo lo que marques. Quien tenga el link puede verla.</p>
   <label class="ck"><input type="checkbox" name="etapas" ${o.etapas ? html`checked` : ''}>Etapas y avance</label><label class="ck"><input type="checkbox" name="avances" ${o.avances ? html`checked` : ''}>Avances con fotos (${vis} ${vis === 1 ? 'marcado' : 'marcados'} para mostrar)</label><label class="ck"><input type="checkbox" name="clima" ${o.clima ? html`checked` : ''} ${c?.clima ? '' : html`disabled`}>Análisis climático${c?.clima ? '' : ' (todavía no lo hiciste)'}</label>
+  <label class="ck"><input type="checkbox" name="codigo" ${o.codigo ? html`checked` : ''} ${hc ? '' : html`disabled`}>Código urbano${hc ? '' : ' (todavía no lo cargaste)'}</label>
   <div class="f" style="margin-top:8px"><label for="pp">Presupuesto</label><select id="pp" name="presId"><option value="">No mostrar</option>${ps.map(x => html`<option value="${x.id}" ${o.presId === x.id ? html`selected` : ''}>${x.numero} · ${x.titulo} (${totalPres(x)})</option>`)}</select></div>
   ${p.pub ? html`<div class="f" style="margin-top:14px"><label for="lk">Link · actualizado el ${new Date(p.pub).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</label><input id="lk" readonly value="${linkPortal(p)}"></div><div class="adj"><button type="button" class="b" data-a="copiarLink">Copiar link</button><a class="b" target="_blank" rel="noopener" href="${linkPortal(p)}">Ver como cliente</a></div>` : ''}
   <p class="err" hidden></p><div class="pie">${p.pub ? html`<button type="button" class="l rojo" id="np">Dejar de compartir</button>` : ''}<button type="button" class="b" data-a="cerrar">Cerrar</button><button class="b p">${p.pub ? 'Actualizar página' : 'Crear página'}</button></div></form>`);
   const f = dlg.querySelector('form');
   f.onsubmit = e => {
-    e.preventDefault(); const op = { etapas: f.elements.etapas.checked, avances: f.elements.avances.checked, clima: f.elements.clima.checked, presId: f.elements.presId.value }, b = f.querySelector('.b.p'), er = f.querySelector('.err'); b.disabled = true; b.textContent = 'Publicando…'; er.hidden = true;
+    e.preventDefault(); const op = { etapas: f.elements.etapas.checked, avances: f.elements.avances.checked, clima: f.elements.clima.checked, codigo: f.elements.codigo.checked, presId: f.elements.presId.value }, b = f.querySelector('.b.p'), er = f.querySelector('.err'); b.disabled = true; b.textContent = 'Publicando…'; er.hidden = true;
     (async () => { const base = p.id ? { id: p.id, key: p.key } : S.nuevoPortal(); await S.publicar(base, await foto(t, c, op)); guardar('trabajos', { id, portal: { ...base, op, pub: Date.now() } }); compartir(id); pintar(); toast('Publicada. GitHub tarda uno o dos minutos en mostrar los cambios.') })().catch(x => { er.textContent = x.message; er.hidden = false; b.disabled = false; b.textContent = 'Reintentar' });
   };
   const n = $('#np'); if (n) n.onclick = () => confirmar('¿Dejar de compartir?', 'El link deja de funcionar en uno o dos minutos. Si volvés a compartir, se crea uno nuevo.', 'Dejar de compartir', async () => { await S.despublicar(p); guardar('trabajos', { id, portal: null }) });
@@ -320,6 +345,7 @@ async function foto(t, c, op) {
     }
   }
   const p = op.presId && uno('presupuestos', op.presId); if (p) { const { numero, titulo, fecha, validez, items, intro, incluye, noIncluye, pago, notas, estado } = p; o.pres = { numero, titulo, fecha, validez, items, intro, incluye, noIncluye, pago, notas, estado }; o.cli = { nombre: c?.nombre, direccion: c?.direccion, localidad: c?.localidad } }
+  if (op.codigo && t.codigo) { const { obs, ...cod } = codDe(t); o.codigo = cod }
   if (op.clima && c?.clima) o.clima = c.clima; return o;
 }
 
@@ -362,6 +388,13 @@ document.addEventListener('change', e => {
   const t = e.target, c = t.dataset.c; if (c && C[c]) return C[c](t);
   if (t.dataset.f) { const [a, b] = t.dataset.f.split('.'); filtros[a][b] = t.value; if (t.type !== 'search') pintar(); return }
   if (t.closest('#pre')) { const o = leerPre(), r = t.name === 'estado'; if (r && o.estado === 'Enviado' && uno('clientes', o.clienteId)?.estado === 'Consulta') guardar('clientes', { id: o.clienteId, estado: 'Presupuestado' }); guardar('presupuestos', o); if (r || t.name === 'clienteId') pintar(); return }
+  const cf = t.closest('#cod');
+  if (cf) {
+    const id = cf.dataset.id, d = codDe(uno('trabajos', id));
+    for (const el of cf.elements) if (el.name) d[el.name] = el.type === 'checkbox' ? el.checked : CAMPOS_NUM.includes(el.name) ? num(el.value) : el.value.trim();
+    if (t.name === 'loc') { d.zona = ''; d.conf = false; d.cc = false } if (t.name === 'zona') d.conf = false;
+    guardar('trabajos', { id, codigo: d }); if (['loc', 'int', 'zona'].includes(t.name)) { pintar(); $('#f-' + t.name)?.focus() } else $('#codV').innerHTML = String(vistaCodigo(d)); return;
+  }
   const fc = t.closest('#clima') || (t.dataset.clima && $('#clima'));
   if (fc) { const c = uno('clientes', fc.dataset.id), k = { ...c.clima }; if (t.dataset.clima) k.H = Math.min(10, Math.max(.2, num(t.value) || 1.4)); else for (const n of ['est', 'frente', 'zona', 'viento', 'sombras', 'notas']) k[n] = fc.elements[n].value; guardar('clientes', { id: c.id, clima: k }); $('#climaV').innerHTML = String(vistaClima(k, { calculadora: true })) }
 });

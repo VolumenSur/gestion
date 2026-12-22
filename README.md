@@ -21,6 +21,7 @@ Sistema del estudio: clientes, seguimientos, trabajos, tareas, presupuestos, fac
 | `js/app.js` | Pantallas y formularios |
 | `js/store.js` | Guardado en GitHub, copia sin conexión, adjuntos |
 | `js/clima.js`, `js/smn.js` | Análisis climático y normales SMN 1991–2020 |
+| `js/codigo.js` | Códigos urbanos de Trelew, Rawson, Puerto Madryn y Trevelin |
 | `js/doc.js` | Formato del presupuesto |
 | `js/core.js` | Datos del estudio (`ESTUDIO`), formatos y cifrado |
 | `obra/`, `js/obra.js` | Página del cliente |
